@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Prem Style - Pro Controller v9.5</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;900&display=swap');
+        :root { --prem-blue: #001c58; --panel-bg: #2b2b2b; }
+        body { margin: 0; padding: 20px; font-family: 'Roboto', sans-serif; background: transparent; overflow-x: hidden; }
+        
+        /* FIXED POSITION SCOREBOARD */
+        .scoreboard-container { position: fixed; top: 20px; left: 50px; display: flex; flex-direction: column; align-items: center; width: fit-content; }
+        .top-row { display: flex; align-items: stretch; height: 75px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        .logo-box { background: white; width: 100px; display: flex; justify-content: center; align-items: center; padding: 5px; border: 1px solid #ddd; }
+        .logo-box img { max-width: 80%; max-height: 80%; object-fit: contain; }
+        .score-box { background: var(--prem-blue); color: white; display: flex; align-items: center; justify-content: center; min-width: 130px; font-size: 48px; font-weight: 900; }
+        .score-divider { margin: 0 10px; opacity: 0.8; }
+        .timer-row { background: white; width: 130px; height: 45px; display: flex; justify-content: center; align-items: center; border: 1px solid #ddd; border-top: none; margin-top: -1px; }
+        .timer-text { color: #333; font-size: 24px; font-weight: 900; text-transform: uppercase; text-align: center; width: 100%; }
+
+        /* CONTROLLER */
+        .controller { background: #2b2b2b; color: white; padding: 20px; border-radius: 10px; width: 950px; margin: 180px auto 40px auto; border: 1px solid #444; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; position: relative; z-index: 10; }
+        .control-box { border: 1px solid #444; padding: 12px; border-radius: 6px; background: #333; }
+        h3 { margin-top: 0; font-size: 13px; text-transform: uppercase; color: #aaa; border-bottom: 1px solid #555; padding-bottom: 5px; }
+        .input-row { display: flex; align-items: center; margin-bottom: 8px; font-size: 12px; }
+        .input-row label { width: 150px; }
+        input { padding: 5px; border: 1px solid #555; border-radius: 4px; background: #222; color: white; }
+        .short { width: 60px; text-align: center; }
+        .full { flex-grow: 1; }
+        .button-zone { grid-column: span 2; display: flex; gap: 10px; justify-content: center; }
+        button { padding: 10px 22px; font-weight: bold; cursor: pointer; border: none; border-radius: 4px; text-transform: uppercase; transition: 0.2s; }
+        .btn-start { background: #28a745; color: white; }
+        .btn-stop { background: #dc3545; color: white; }
+        .btn-reset { background: #6c757d; color: white; }
+        .btn-copy { background: #007bff; color: white; }
+    </style>
+</head>
+<body>
+
+    <div class="scoreboard-container">
+        <div class="top-row">
+            <div class="logo-box"><img id="ui-h-logo" src=""></div>
+            <div class="score-box">
+                <span id="ui-h-score">0</span>
+                <span class="score-divider">-</span>
+                <span id="ui-a-score">0</span>
+            </div>
+            <div class="logo-box"><img id="ui-a-logo" src=""></div>
+        </div>
+        <div class="timer-row">
+            <span id="ui-timer" class="timer-text">LIVE</span>
+        </div>
+    </div>
+
+    <div class="controller">
+        <div class="control-box">
+            <h3>Match Timing</h3>
+            <div class="input-row"><label>Minutes/Seconds:</label><input type="number" id="cfg-m" class="short" value="0" oninput="manualSync()"> : <input type="number" id="cfg-s" class="short" value="0" oninput="manualSync()"></div>
+            <div class="input-row"><label>Kickoff (HH:MM):</label><input type="number" id="cfg-sh" class="short" placeholder="HH"> : <input type="number" id="cfg-sm" class="short" placeholder="MM"></div>
+        </div>
+        <div class="control-box">
+            <h3>Match Data</h3>
+            <div class="input-row"><label>Home Score:</label><input type="number" id="cfg-hg" class="short" value="0"></div>
+            <div class="input-row"><label>Away Score:</label><input type="number" id="cfg-ag" class="short" value="0"></div>
+        </div>
+        <div class="control-box">
+            <h3>Logo Links</h3>
+            <div class="input-row"><label>Home Logo:</label><input type="text" id="cfg-h-f" class="full" value="https://upload.wikimedia.org/wikipedia/en/thumb/e/eb/Manchester_City_FC_badge.svg/1200px-Manchester_City_FC_badge.svg.png"></div>
+            <div class="input-row"><label>Away Logo:</label><input type="text" id="cfg-a-f" class="full" value="https://upload.wikimedia.org/wikipedia/en/thumb/c/cc/Chelsea_FC.svg/1200px-Chelsea_FC.svg.png"></div>
+        </div>
+        <div class="button-zone">
+            <button class="btn-start" onclick="startTimer()">Start</button>
+            <button class="btn-stop" onclick="stopTimer()">Stop</button>
+            <button class="btn-reset" onclick="resetAll()">Reset</button>
+            <button class="btn-copy" onclick="copyURL()">Copy Link</button>
+        </div>
+    </div>
+
+    <script>
+        let totalSecs = 0; 
+        let matchInterval = null; 
+        let isStarted = false; 
+        let isBreakStatic = false;
+        let staticElapsed = 0;
+        let isSecondHalf = false;
+        let lastAutoStartMin = -1; // Prevents kickoff from triggering multiple times in the same minute
+
+        function updateUI() {
+            document.getElementById('ui-h-score').innerText = document.getElementById('cfg-hg').value; 
+            document.getElementById('ui-a-score').innerText = document.getElementById('cfg-ag').value;
+            document.getElementById('ui-h-logo').src = document.getElementById('cfg-h-f').value; 
+            document.getElementById('ui-a-logo').src = document.getElementById('cfg-a-f').value;
+
+            let pad = (v) => v < 10 ? "0"+v : v;
+
+            // If not started, show "LIVE"
+            if (!isStarted && !isBreakStatic) {
+                document.getElementById('ui-timer').innerText = "LIVE";
+                return;
+            }
+
+            // Static 45+9 break display
+            if (isBreakStatic) {
+                document.getElementById('ui-timer').innerText = "45+09:00";
+                return;
+            }
+
+            let m = Math.floor(totalSecs / 60); 
+            let rs = totalSecs % 60; 
+
+            if (totalSecs > 2700 && !isSecondHalf) {
+                document.getElementById('ui-timer').innerText = "45+" + pad(m-45) + ":" + pad(rs);
+            } 
+            else {
+                document.getElementById('ui-timer').innerText = pad(m) + ":" + pad(rs);
+            }
+        }
+
+        // SYNC TIMER MANUALLY WHILE RUNNING OR STOPPED
+        function manualSync() {
+            let manualMin = parseInt(document.getElementById('cfg-m').value) || 0;
+            let manualSec = parseInt(document.getElementById('cfg-s').value) || 0;
+            totalSecs = manualMin * 60 + manualSec;
+            
+            // Adjust 2nd half flag based on manual input
+            if (manualMin >= 45) isSecondHalf = true;
+            else isSecondHalf = false;
+
+            updateUI();
+        }
+
+        function handleTimeFlow() {
+            // Half-time break logic (9 mins stoppage + 8 mins static)
+            if (totalSecs === 3240 && !isSecondHalf && !isBreakStatic) {
+                isBreakStatic = true;
+                staticElapsed = 0;
+                return;
+            }
+
+            if (isBreakStatic) {
+                staticElapsed++;
+                if (staticElapsed >= 480) { 
+                    isBreakStatic = false;
+                    isSecondHalf = true;
+                    totalSecs = 2700; 
+                }
+            } else {
+                totalSecs++;
+                // Keep the input boxes updated
+                document.getElementById('cfg-m').value = Math.floor(totalSecs / 60);
+                document.getElementById('cfg-s').value = totalSecs % 60;
+            }
+            updateUI();
+        }
+
+        function startTimer() { 
+            if (matchInterval) return; 
+            isStarted = true;
+            manualSync(); // Pull initial time from input boxes
+            matchInterval = setInterval(handleTimeFlow, 1000); 
+            updateUI();
+        }
+
+        function stopTimer() { 
+            clearInterval(matchInterval); 
+            matchInterval = null; 
+            isStarted = false; 
+            updateUI();
+        }
+        
+        function resetAll() { 
+            stopTimer(); 
+            isBreakStatic = false; 
+            isSecondHalf = false; 
+            lastAutoStartMin = -1;
+            totalSecs = 0; 
+            document.getElementById('cfg-m').value = 0; 
+            document.getElementById('cfg-s').value = 0; 
+            updateUI(); 
+        }
+
+        function copyURL() {
+            const params = new URLSearchParams({
+                hg: document.getElementById('cfg-hg').value, ag: document.getElementById('cfg-ag').value,
+                hf: document.getElementById('cfg-h-f').value, af: document.getElementById('cfg-a-f').value, 
+                sh: document.getElementById('cfg-sh').value, sm: document.getElementById('cfg-sm').value, 
+                cm: document.getElementById('cfg-m').value, cs: document.getElementById('cfg-s').value
+            });
+            const fullURL = window.location.href.split('?')[0] + '?' + params.toString();
+            const textArea = document.createElement("textarea"); textArea.value = fullURL; document.body.appendChild(textArea); textArea.select();
+            document.execCommand('copy'); document.body.removeChild(textArea);
+            alert("Link Copied!");
+        }
+
+        window.onload = function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const fields = {'cfg-hg': 'hg', 'cfg-ag': 'ag', 'cfg-h-f': 'hf', 'cfg-a-f': 'af', 'cfg-sh': 'sh', 'cfg-sm': 'sm', 'cfg-m': 'cm', 'cfg-s': 'cs'};
+            for (let id in fields) {
+                let val = urlParams.get(fields[id]);
+                if (val !== null) document.getElementById(id).value = val;
+            }
+            updateUI();
+        };
+
+        // KICKOFF TRIGGER (Improved for full control)
+        setInterval(() => { 
+            let h = document.getElementById('cfg-sh').value; 
+            let m = document.getElementById('cfg-sm').value; 
+            let now = new Date();
+            
+            if (h !== "" && m !== "" && !isStarted && !isBreakStatic) { 
+                // Only start if it matches HH:MM and hasn't already auto-started this minute
+                if (now.getHours() == parseInt(h) && now.getMinutes() == parseInt(m) && lastAutoStartMin !== now.getMinutes()) {
+                    lastAutoStartMin = now.getMinutes();
+                    startTimer(); 
+                }
+            } 
+        }, 1000);
+
+        setInterval(updateUI, 500);
+    </script>
+</body>
+</html>
